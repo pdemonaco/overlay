@@ -10,7 +10,32 @@ inherit cmake multiprocessing python-any-r1 rust toolchain-funcs xdg
 
 DESCRIPTION="Truly independent web browser"
 HOMEPAGE="https://ladybird.org https://github.com/LadybirdBrowser/ladybird"
-SRC_URI="https://download.ladybird.org/linux/${PV}/${P}-source.tar.xz"
+# vcpkg "builtin-baseline" from vcpkg.json, and the vcpkg-tool release that
+# its scripts/vcpkg-tool-metadata.txt names.
+VCPKG_COMMIT="8f363bdc11359ede4bc51e5eb32a2617538049c8"
+VCPKG_TOOL_TAG="2026-10-29"
+# Overrides in vcpkg.json pinned below the baseline, as
+# <port>:<git-tree from versions/>:<vcpkg commit that has that tree>.
+VCPKG_OLD_PORTS=(
+	freetype:8a2c633dcc14eaabdb31cf4637242f4e3c2f3fa2:fd4c30b55e0991ce2f71e4bde02b30a986e2c0e8
+	harfbuzz:3d1a67e6f25f5a73ebcb436e7b78710a29d40072:186d3a85ba0251f2690ede1c5512a40c082b0896
+	libpng:49b90a0bb7a74b5d9ff7cf3c494492855c65c375:5ee006c0f6b08462a0b1fe6005939b4ec57100a5
+	md4c:8688206cd03a6c3a66a626208187cb605f770359:42f37e46d37baf7b218966434b91116bddf73461
+	openssl:e4315229b7682bd886132fa1b1d68217db887098:a49354a70d4f05a673bc9cd864b9b86f68dd92d3
+	vcpkg-tool-meson:86a0d388e3e72719eadc392e359ee80f2f8d8a16:76d4fc36abac31c9e9b1c548a4415823b2ea4b3c
+)
+
+SRC_URI="
+	https://download.ladybird.org/linux/${PV}/${P}-source.tar.xz
+	https://github.com/microsoft/vcpkg/archive/${VCPKG_COMMIT}.tar.gz
+		-> vcpkg-${VCPKG_COMMIT}.tar.gz
+	https://github.com/microsoft/vcpkg-tool/releases/download/${VCPKG_TOOL_TAG}/vcpkg-glibc
+		-> vcpkg-tool-${VCPKG_TOOL_TAG}-glibc
+"
+for _p in "${VCPKG_OLD_PORTS[@]}"; do
+	SRC_URI+=" https://github.com/microsoft/vcpkg/archive/${_p##*:}.tar.gz -> vcpkg-${_p##*:}.tar.gz"
+done
+unset _p
 
 # Ladybird itself is BSD-2; the rest covers the libraries vcpkg bundles
 # (Skia, ANGLE, FFmpeg, ICU, curl, OpenSSL, pdf.js, ...) and Rust crates.
@@ -18,7 +43,7 @@ LICENSE="BSD-2 Apache-2.0 BSD FTL LGPL-2.1+ MIT Unicode-3.0 ZLIB curl libpng2 pu
 SLOT="0"
 KEYWORDS="~amd64"
 
-# Upstream's build fetches vcpkg, its ports and the Rust crates at build time.
+# vcpkg still downloads its ports' sources and tools, and cargo its crates.
 RESTRICT="mirror network-sandbox test"
 
 RDEPEND="
@@ -69,6 +94,60 @@ pkg_setup() {
 	rust_pkg_setup
 }
 
+src_unpack() {
+	unpack "${P}-source.tar.xz" "vcpkg-${VCPKG_COMMIT}.tar.gz"
+
+	# ladybird.py expects the vcpkg root for the Release preset here.
+	mkdir -p "${S}/Build" || die
+	mv "${WORKDIR}/vcpkg-${VCPKG_COMMIT}" "${S}/Build/vcpkg-release" || die
+	cp "${DISTDIR}/vcpkg-tool-${VCPKG_TOOL_TAG}-glibc" "${S}/Build/vcpkg-release/vcpkg" || die
+	chmod +x "${S}/Build/vcpkg-release/vcpkg" || die
+
+	local p name commit
+	mkdir -p "${WORKDIR}/vcpkg-old" || die
+	for p in "${VCPKG_OLD_PORTS[@]}"; do
+		IFS=: read -r name _ commit <<<"${p}"
+		tar -xzf "${DISTDIR}/vcpkg-${commit}.tar.gz" -C "${WORKDIR}/vcpkg-old" \
+			"vcpkg-${commit}/ports/${name}" || die
+	done
+}
+
+src_prepare() {
+	cmake_src_prepare
+
+	# vcpkg resolves versioned ports by git tree from its root's repository,
+	# so turn the snapshot into one. Tree hashes depend only on content, so
+	# they match upstream's.
+	local vcpkg_root="${S}/Build/vcpkg-release"
+	local -x GIT_AUTHOR_NAME=portage GIT_AUTHOR_EMAIL=portage@localhost
+	local -x GIT_COMMITTER_NAME=portage GIT_COMMITTER_EMAIL=portage@localhost
+	local -x GIT_AUTHOR_DATE="@0 +0000" GIT_COMMITTER_DATE="@0 +0000"
+	git -C "${vcpkg_root}" init -q || die
+	git -C "${vcpkg_root}" add -A || die
+	git -C "${vcpkg_root}" commit -q -m "vcpkg ${VCPKG_COMMIT}" || die
+
+	# Add the trees of the ports that vcpkg.json pins below the baseline.
+	local p name tree commit got
+	for p in "${VCPKG_OLD_PORTS[@]}"; do
+		IFS=: read -r name tree commit <<<"${p}"
+		got=$(
+			export GIT_INDEX_FILE="${T}/index-${name}"
+			git --git-dir="${vcpkg_root}/.git" \
+				--work-tree="${WORKDIR}/vcpkg-old/vcpkg-${commit}" add "ports/${name}" &&
+			git --git-dir="${vcpkg_root}/.git" write-tree --prefix="ports/${name}/"
+		) || die "adding port ${name} failed"
+		[[ ${got} == "${tree}" ]] || die "port ${name}: tree ${got}, expected ${tree}"
+	done
+
+	# Point the baseline at the local commit. Its versions/ is upstream's, and
+	# a matching HEAD makes ladybird.py skip cloning and bootstrapping vcpkg.
+	local head
+	head=$(git -C "${vcpkg_root}" rev-parse HEAD) || die
+	sed -i "s/\"builtin-baseline\": \"${VCPKG_COMMIT}\"/\"builtin-baseline\": \"${head}\"/" \
+		vcpkg.json || die
+	grep -q "\"builtin-baseline\": \"${head}\"" vcpkg.json || die "rewriting builtin-baseline failed"
+}
+
 src_configure() {
 	# ladybird.py stages the vcpkg dependencies into Build/release/vcpkg_installed,
 	# which the vcpkg toolchain file looks up relative to the build dir.
@@ -78,6 +157,7 @@ src_configure() {
 	export LADYBIRD_SOURCE_DIR="${S}"
 	export VCPKG_DISABLE_METRICS=1
 	export VCPKG_DOWNLOADS="${T}/vcpkg-downloads"
+	mkdir -p "${VCPKG_DOWNLOADS}" || die
 
 	"${EPYTHON}" Meta/ladybird.py deps \
 		--preset Release \

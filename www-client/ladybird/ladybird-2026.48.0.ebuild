@@ -46,21 +46,36 @@ KEYWORDS="~amd64"
 # vcpkg still downloads its ports' sources and tools, and cargo its crates.
 RESTRICT="mirror network-sandbox test"
 
+# Qt is built by vcpkg (LADYBIRD_BUILD_QT) so that it shares ICU, harfbuzz,
+# OpenSSL etc. with Ladybird; system Qt would pull in the system copies
+# under the same sonames. vcpkg's Qt links these system libraries.
 RDEPEND="
-	dev-qt/qtbase:6[dbus,gui,network,opengl,widgets]
-	dev-qt/qtpositioning:6
-	dev-qt/qtwayland:6
+	!www-client/ladybird-bin
 	dev-libs/wayland
 	media-fonts/liberation-fonts
-	media-libs/libglvnd
+	media-libs/libglvnd[X]
 	media-libs/libpulse
+	media-libs/vulkan-loader
 	sys-libs/ncurses:=
 	x11-libs/libdrm
+	x11-libs/libX11
+	x11-libs/libXi
+	x11-libs/libXrender
+	x11-libs/libxcb:=
+	x11-libs/libxkbcommon[X,wayland]
+	x11-libs/xcb-util-cursor
+	x11-libs/xcb-util-image
+	x11-libs/xcb-util-keysyms
+	x11-libs/xcb-util-renderutil
 	x11-libs/xcb-util-wm
 "
-DEPEND="${RDEPEND}"
+DEPEND="
+	${RDEPEND}
+	dev-libs/wayland-protocols
+"
 BDEPEND="
 	${PYTHON_DEPS}
+	dev-util/wayland-scanner
 	>=dev-build/cmake-3.30
 	app-arch/tar
 	app-arch/unzip
@@ -159,6 +174,14 @@ src_configure() {
 	export VCPKG_DOWNLOADS="${T}/vcpkg-downloads"
 	mkdir -p "${VCPKG_DOWNLOADS}" || die
 
+	# ladybird.py picks the vcpkg features from the CMake cache, which does not
+	# exist yet; seed it so the "qt" feature is built.
+	mkdir -p "${BUILD_DIR}" || die
+	cat > "${BUILD_DIR}/CMakeCache.txt" <<-EOF || die
+		LADYBIRD_BUILD_QT:BOOL=ON
+		LADYBIRD_ENABLE_UPDATE_CHECK:BOOL=OFF
+	EOF
+
 	"${EPYTHON}" Meta/ladybird.py deps \
 		--preset Release \
 		--cc "$(tc-getCC)" \
@@ -172,6 +195,7 @@ src_configure() {
 		-DVCPKG_TARGET_TRIPLET=x64-linux-dynamic
 		-DVCPKG_HOST_TRIPLET=x64-linux-dynamic
 		-DVCPKG_ROOT="${S}/Build/vcpkg-release"
+		-DLADYBIRD_BUILD_QT=ON
 		-DBUILD_TESTING=OFF
 		-DENABLE_INSTALL_HEADERS=OFF
 		-DENABLE_INSTALL_FREEDESKTOP_FILES=ON

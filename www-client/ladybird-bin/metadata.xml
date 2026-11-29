@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE pkgmetadata SYSTEM "http://www.gentoo.org/dtd/metadata.dtd">
+<pkgmetadata>
+	<maintainer type="person">
+		<email>pdemon@gmail.com</email>
+	</maintainer>
+	<longdescription lang="en">
+		Ladybird is a truly independent web browser, using a novel engine
+		based on web standards. This package repackages upstream's Fedora
+		RPM and installs it under /opt/ladybird.
+	</longdescription>
+	<upstream>
+		<remote-id type="github">LadybirdBrowser/ladybird</remote-id>
+		<bugs-to>https://github.com/LadybirdBrowser/ladybird/issues</bugs-to>
+	</upstream>
+</pkgmetadata>

@@ -63,7 +63,7 @@ src_prepare() {
 	if grep -rlaE 'libicu(uc|i18n|data)\.so\.78' "${dir}"; then
 		die "bundled ICU sonames left unchanged in the files above"
 	fi
-	grep -qa 'libicuuc.so.lb' "${dir}/bin/Ladybird" || die "renaming the bundled ICU failed"
+	grep -qa 'libicuuc.so.lb' "${dir}/bin/ladybird" || die "renaming the bundled ICU failed"
 }
 
 src_install() {
@@ -74,5 +74,5 @@ src_install() {
 	insinto /usr/share
 	doins -r usr/share/{applications,dbus-1,icons,metainfo}
 
-	dosym "../../opt/${MY_PN}/bin/Ladybird" /usr/bin/ladybird
+	dosym "../../opt/${MY_PN}/bin/ladybird" /usr/bin/ladybird
 }

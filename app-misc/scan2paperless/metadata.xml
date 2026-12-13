@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE pkgmetadata SYSTEM "http://www.gentoo.org/dtd/metadata.dtd">
+<pkgmetadata>
+	<maintainer type="person">
+		<email>phil@demona.co</email>
+		<name>Phil DeMonaco</name>
+	</maintainer>
+	<longdescription lang="en">
+		Watches the scan button on a Fujitsu ScanSnap iX500 and delivers duplex
+		scans, blank sides dropped, as PDFs to a paperless-ngx consume folder.
+	</longdescription>
+	<upstream>
+		<remote-id type="github">pdemonaco-iac/scan2paperless</remote-id>
+	</upstream>
+</pkgmetadata>

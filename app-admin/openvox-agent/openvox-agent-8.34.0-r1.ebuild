@@ -3,6 +3,8 @@
 
 EAPI=8
 
+RPM_COMPRESS_TYPE="zstd"
+
 inherit rpm systemd unpacker tmpfiles
 
 DESCRIPTION="general openvox client utils along with hiera and facter"

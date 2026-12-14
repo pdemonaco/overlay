@@ -20,6 +20,7 @@ RDEPEND="
 	acct-group/scan2paperless
 	acct-group/scanner
 	acct-user/scan2paperless
+	app-text/tesseract
 	dev-python/pillow[${PYTHON_USEDEP}]
 	media-gfx/img2pdf[${PYTHON_USEDEP}]
 	media-gfx/sane-backends
